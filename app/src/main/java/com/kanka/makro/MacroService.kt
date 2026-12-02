@@ -1259,7 +1259,10 @@ class MacroService : AccessibilityService() {
                     panelGuncelle()
                     otomatikHudDene()
                     if (yedekKullanildi && !sessiz) toast("✅ Ekran tanındı (basit ölçekleme ile). Sorun olursa ⋯ → 🧪 Ekran testi ile kontrol et")
-                    if (!sessiz) sihirbazBaslat()
+                    // KO Genie Slot: Myko'ya ozel adim adim sihirbaz (farm slotuna yuru, tuslari oto bul,
+                    // mob kilitle...) burada hic anlamli degil ve bir kismi KO'da calismiyor bile.
+                    // Dogrudan kendi kurulum ekranina gider.
+                    if (!sessiz) { if (Config.koMu(this)) genieSlotMenu() else sihirbazBaslat() }
                 } else if (n < 5) {
                     ui.postDelayed({ taniDene(n + 1, sessiz) }, 800)
                 } else {
@@ -7260,7 +7263,7 @@ class MacroService : AccessibilityService() {
         satir.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
         satir.addView(btn("✅ Vardım, bitir") { genieSlotKayitKapat(); rotaKayitBitir() }.apply { background = rounded(0xFF2E9E5B.toInt()) })
         satir.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
-        satir.addView(btn("✖ İptal") { genieSlotKayitKapat(); rotaKayit = false }.apply { background = rounded(0xCC8B0000.toInt()) })
+        satir.addView(btn("✖ İptal") { genieSlotKayitKapat(); rotaKayit = false; if (!konumGerekliMi()) konumDurdur() }.apply { background = rounded(0xCC8B0000.toInt()) })
         box.addView(satir, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         try {
             wm.addView(box, lp(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
@@ -7335,6 +7338,11 @@ class MacroService : AccessibilityService() {
 
     private fun genieSlotBaslat() {
         if (gSlotCalisiyor) return
+        if (!ScreenSampler.running) {
+            toast("Önce 🔍 EKRANI TANI'ya bas")
+            stopMacro("Genie Slot: ekran okuma kapalı")
+            return
+        }
         for (i in 0 until GENIE_SLOT_SAYISI) if (genieSlotIz[i].size < 2) genieSlotYukle(i)
         if ((0 until GENIE_SLOT_SAYISI).all { genieSlotIz[it].size < 2 }) {
             toast("Önce en az bir slot rotası kaydet: ☰ Menü → 🧞 KO Genie Slot kurulumu")
@@ -7354,6 +7362,8 @@ class MacroService : AccessibilityService() {
         TestLog.olay("GSLOT_DURDU", neden, "")
     }
 
+    private var gSlotKonumBekleSay = 0
+
     private fun genieSlotDeneSlot(i: Int) {
         if (!gSlotCalisiyor) return
         if (i >= GENIE_SLOT_SAYISI) {
@@ -7365,8 +7375,12 @@ class MacroService : AccessibilityService() {
         val yol = genieSlotIz[i]
         if (yol.size < 2) { genieSlotDeneSlot(i + 1); return }
         if (konumX < 0 || SystemClock.uptimeMillis() - konumAt > 2500L) {
+            gSlotKonumBekleSay++
+            // Rapor bos kalmasin: koordinat hic okunmuyorsa (cizim yapilmamis/yanlis) bunu gorelim
+            if (gSlotKonumBekleSay % 10 == 1) TestLog.olay("GSLOT_KONUM_BEKLENIYOR", "koordinat okunamadığı için slota yürüyüş başlamadı", "deneme=$gSlotKonumBekleSay")
             rh.postDelayed({ genieSlotDeneSlot(i) }, 500); return
         }
+        gSlotKonumBekleSay = 0
         TestLog.olay("GSLOT_YURUYOR", "slot ${i + 1}'e yürünüyor", "nokta=${yol.size}")
         yuruBaslat(ArrayList(yol), 6.0, 60_000L, planli = true) { ok, neden ->
             rh.post {
@@ -7408,10 +7422,16 @@ class MacroService : AccessibilityService() {
         }
     }
 
+    private var gSlotOlumUyariSay = 0
+
     private fun genieSlotOlumKontrol() {
         if (!gSlotCalisiyor) return
         val r = cizimOku()["olum"]
-        if (r == null) { rh.postDelayed({ genieSlotOlumKontrol() }, 3000); return }
+        if (r == null) {
+            gSlotOlumUyariSay++
+            if (gSlotOlumUyariSay % 10 == 1) TestLog.olay("GSLOT_OLUM_ALANI_YOK", "ölüm yazısı alanı çizilmemiş, ölüm hiç algılanamaz", "")
+            rh.postDelayed({ genieSlotOlumKontrol() }, 3000); return
+        }
         val f = ScreenSampler.bolge(r[0], r[1], r[2], r[3])
         if (f == null || f.first < 4 || f.second < 4) { rh.postDelayed({ genieSlotOlumKontrol() }, 1500); return }
         val bm = Bitmap.createBitmap(f.third, f.first, f.second, Bitmap.Config.ARGB_8888)
@@ -7538,7 +7558,7 @@ class MacroService : AccessibilityService() {
     // ---------- cihaz profili: bir kez doğrulanıp öğrenilen ekran yerleşimleri bu cihaz için kalıcı saklanır ----------
     // Anahtar: ekran boyutu (+ gerekirse arayüz ölçeği). Ekran/arayüz ölçeği değişirse anahtar değişir, eski kayıt kullanılmaz.
     /** Cihaz profili anahtarı: ekran boyutu + (RevengerOnline ise) oyun öneki. Oyunlar birbirinin öğrendiğini ezmesin. */
-    private fun ekranAnahtar() = (if (Config.revMi(this)) "rev_" else if (Config.nowaMi(this)) "nowa_" else "") + "${maxOf(screenW, screenH)}x${minOf(screenW, screenH)}"
+    private fun ekranAnahtar() = (if (Config.koMu(this)) "ko_" else if (Config.revMi(this)) "rev_" else if (Config.nowaMi(this)) "nowa_" else "") + "${maxOf(screenW, screenH)}x${minOf(screenW, screenH)}"
     private fun profOku(k: String): String? = try {
         getSharedPreferences("cihaz_profil", MODE_PRIVATE).getString(k, null)
     } catch (e: Exception) { null }
