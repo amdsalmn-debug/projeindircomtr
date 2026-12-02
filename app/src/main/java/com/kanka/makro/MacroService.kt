@@ -1480,7 +1480,7 @@ class MacroService : AccessibilityService() {
                 "📋 Kurulum adımları" to { kurulumListesi() },
                 "⚙ Ayarlar" to { ayarKarti() },
                 "🛠 Tuşları düzenle" to { openEditor() },
-                "✏ Ekranı çizerek işaretle" to { if (Config.koMu(this)) toast("KO'da gerekmiyor: barları bot kendisi buluyor") else cizimEditoru() },
+                "✏ Ekranı çizerek işaretle" to { if (Config.koMu(this) && !cfg.genieSlotAcik) toast("KO'da gerekmiyor: barları bot kendisi buluyor") else cizimEditoru() },
                 "🧹 Ekran öğrenmesini sıfırla" to { profilSifirla() },
                 "👤 Profiller" to { profilMenu() },
                 "⬅ Menü" to { showMainMenu() }
@@ -1490,7 +1490,8 @@ class MacroService : AccessibilityService() {
 
     /** Kategori: canta/banka dongusu ve ek ozellikler */
     private fun menuCantaEkstra() {
-        val testListesi: List<Pair<String, () -> Unit>> = if (Config.koMu(this)) emptyList() else
+        val testListesi: List<Pair<String, () -> Unit>> = if (Config.koMu(this))
+            listOf<Pair<String, () -> Unit>>("🧞 KO Genie Slot kurulumu" to { genieSlotMenu() }) else
             listOf<Pair<String, () -> Unit>>("🏙 Otomatik çanta boşaltma" to { townSihirbaz() }, "⚒ Upgrade Bot" to { upgradeMenu() })
         showMenu(
             "🏙 Çanta & Ekstra",
@@ -2004,10 +2005,15 @@ class MacroService : AccessibilityService() {
         "mp" to ("MP çubuğu" to 0xFF4DA3FF.toInt()),
         "hedef" to ("Mob can çubuğu" to 0xFFFF9F1A.toInt()),
         "collect" to ("Collect All penceresi" to 0xFF39D98A.toInt()),
-        "koord" to ("Koordinat yazısı" to 0xFFFFE14D.toInt())
+        "koord" to ("Koordinat yazısı" to 0xFFFFE14D.toInt()),
+        "olum" to ("Öldüğünde çıkan yazı (You died / Respawn)" to 0xFFFF5C5C.toInt()),
+        "slotKontrol" to ("Slotta başka oyuncu kontrol alanı" to 0xFFBB86FC.toInt())
     )
-    /** Kullanıcının çizdiği 3 şey: HP/MP/koordinat TEK karede (içinden bot kendisi ayırır), mob can çubuğu, Collect All */
-    private val CIZIM_SECIM = listOf("hud", "hedef", "collect")
+    /** Kullanıcının çizdiği 3 şey: HP/MP/koordinat TEK karede (içinden bot kendisi ayırır), mob can çubuğu, Collect All.
+     *  KO Genie Slot modunda ayrıca: ölüm yazısı ve slot doluluk alanı. */
+    private val CIZIM_SECIM_TEMEL = listOf("hud", "hedef", "collect")
+    private fun cizimSecimListesi(): List<String> =
+        CIZIM_SECIM_TEMEL + (if (Config.koMu(this) && cfg.genieSlotAcik) listOf("olum", "slotKontrol") else emptyList())
     private var cizimKok: FrameLayout? = null
     @Volatile private var cizimKoord: IntArray? = null
 
@@ -2390,10 +2396,13 @@ class MacroService : AccessibilityService() {
             bilgi.text = when (cv.secili) {
                 "hud" -> "✏ Sol üstte HP çubuğu + MP çubuğu + koordinatın HEPSİNİ içine alan TEK bir kare çiz. Bot içinden kendisi ayırır."
                 "hedef" -> "👆 Mob can çubuğuna bir kere DOKUN, bot çubuğu kendisi bulur. (Önce oyunda bir mob seçili olsun.)"
+                "collect" -> "✏ Collect All penceresinin etrafına kare çiz. (Önce bir kutu aç, pencere açıkken gel.)"
+                "olum" -> "✏ Karakter öldüğünde ekranda çıkan 'You died' / 'Respawn' yazısının olduğu alanı çiz."
+                "slotKontrol" -> "✏ Slota vardığında karakterin durduğu, başka bir oyuncu görünebilecek alanı çiz."
                 else -> "✏ Collect All penceresinin etrafına kare çiz. (Önce bir kutu aç, pencere açıkken gel.)"
             } + " Yuvarlak tutamaçlarla büyütüp küçültebilirsin."
         }
-        for (k in CIZIM_SECIM) {
+        for (k in cizimSecimListesi()) {
             val t = TextView(this).apply {
                 textSize = 12f; setPadding(dp(10), dp(6), dp(10), dp(6))
                 setOnClickListener { cv.secili = k; yenile() }
@@ -3533,6 +3542,10 @@ class MacroService : AccessibilityService() {
         "🕹 Oyunun yürüme joystick'i (halkanın ortasına)" to { onPick("joy") },
         "🛡 Buff (süreyle)" to { onPick("buff") }
     ) + (if (Config.koMu(this)) listOf("📦 Kutu butonu (KO)" to { onPick("kutu") }) else emptyList()) +
+        (if (Config.koMu(this) && cfg.genieSlotAcik) listOf(
+            "▶ Play (Genie Slot)" to { onPick("genieOyna") },
+            "💀 Respawn (Genie Slot)" to { onPick("genieRespawn") }
+        ) else emptyList()) +
         (if (Config.minorVar(this)) listOf("💚 Minor" to { onPick("minor") }) else emptyList())
 
     // ---- Genie hizlandirma ----
@@ -5856,7 +5869,7 @@ class MacroService : AccessibilityService() {
 
     private fun konumGerekliMi(): Boolean =
         rotaKayit || rotaCalisiyor || (running && testCalisiyor && (cfg.rotaAcik || cfg.townAcik) && !Config.koMu(this)) ||
-            (running && slotKilitAktif())
+            (running && slotKilitAktif()) || (running && genieSlotAktif())
 
     private fun slotKilitAktif(): Boolean = cfg.slotKilit && cfg.slotKx >= 0 && cfg.slotKy >= 0 && !Config.koMu(this)
 
@@ -6082,7 +6095,11 @@ class MacroService : AccessibilityService() {
                 }
             }, 8000)
             TestLog.olay("ROTA_KAYIT", "kayıt başladı", "")
-            toast(if (hedef == 1) "🔴 Kayıt başladı: oyunda TOWN'a bas, doğunca farm slotuna yürü ve DUR. Bot kendisi bitirir." else "🔴 Kayıt başladı: oyunda TOWN'a bas, doğunca Inn Hostes'in tam önüne yürü ve DUR. Bot kendisi bitirir.")
+            toast(when {
+                hedef >= 2 -> "🔴 Slot ${hedef - 1} kaydı başladı: Town'dan slot ${hedef - 1}'e yürü ve DUR. Bot kendisi bitirir."
+                hedef == 1 -> "🔴 Kayıt başladı: oyunda TOWN'a bas, doğunca farm slotuna yürü ve DUR. Bot kendisi bitirir."
+                else -> "🔴 Kayıt başladı: oyunda TOWN'a bas, doğunca Inn Hostes'in tam önüne yürü ve DUR. Bot kendisi bitirir."
+            })
         }
     }
 
@@ -6120,7 +6137,7 @@ class MacroService : AccessibilityService() {
         val durdu = simdi - kayitSonHareketAt
         val hedef = kayitHedef
         var bitir = false
-        if (hedef == 1) {
+        if (hedef >= 1) {
             bitir = durdu >= 4000L
         } else if (durdu >= 3000L) {
             // Inn yolu: Open butonu görününce (ya da 9 sn durunca) biter
@@ -6152,7 +6169,17 @@ class MacroService : AccessibilityService() {
                 TestLog.olay("IZ_TEMIZLENDI", "Town sıçraması bulundu, ilk $atla nokta atıldı", "")
                 for (k in 0 until atla) rotaYeni.removeAt(0)
             }
-            if (rotaYeni.size >= 2 && kayitHedef == 1) {
+            if (rotaYeni.size >= 2 && kayitHedef >= 2) {
+                val i = kayitHedef - 2
+                genieSlotIz[i].clear()
+                genieSlotIz[i].addAll(rotaYeni)
+                genieSlotKaydet(i)
+                genieSlotBosKaydetSimdi(i)
+                val son = genieSlotIz[i][genieSlotIz[i].size - 1]
+                TestLog.olay("GSLOT_YOLU_KAYDEDILDI", "slot ${i + 1}: ${genieSlotIz[i].size} nokta", "slot=${son[0]},${son[1]}")
+                toast("✅ Slot ${i + 1} yolu kaydedildi: ${genieSlotIz[i].size} nokta")
+                ui.postDelayed({ genieSlotMenu() }, 1200)
+            } else if (rotaYeni.size >= 2 && kayitHedef == 1) {
                 slotIz.clear()
                 slotIz.addAll(rotaYeni)
                 slotKaydet()
@@ -7105,6 +7132,222 @@ class MacroService : AccessibilityService() {
 
     private fun townHazirMi(): Boolean = slotHedef() != null && innHedef() != null && !Config.koMu(this) && ScreenSampler.running
 
+    // ================= KO Mobile: "Genie Slot" modu =================
+    // Bagimsiz, tamamen ayri bir mod: saldiri/kutu/pot/banka YOK. Oyunun kendi Genie otomatigi butun
+    // savasi kendisi yapiyor; bot sadece 6 sabit slotu sirayla gezer, dolu olani atlar, bos olana
+    // "Play"a basar, karakter olunce "Respawn"a basar, Town'a donunce bastan 1. slottan dener.
+    // Sonsuz donguyle calisir, kullanici elle durdurana kadar.
+    private val GENIE_SLOT_SAYISI = 6
+    private val genieSlotIz = Array(GENIE_SLOT_SAYISI) { ArrayList<IntArray>() }      // Town -> slot i yolu
+    private val genieSlotBos = arrayOfNulls<IntArray>(GENIE_SLOT_SAYISI)             // slotun 'bos' referans renk ortalamasi [r,g,b]
+    @Volatile private var gSlotCalisiyor = false
+    private var gSlotIdx = 0
+
+    private fun genieSlotAktif(): Boolean = Config.koMu(this) && cfg.genieSlotAcik
+
+    private fun genieSlotYukle(i: Int) {
+        val s = getSharedPreferences("rota", MODE_PRIVATE).getString("gslot$i", "") ?: ""
+        val liste = ArrayList<IntArray>()
+        for (p in s.split(";")) {
+            val a = p.split(",")
+            if (a.size == 2) {
+                val x = a[0].toIntOrNull(); val y = a[1].toIntOrNull()
+                if (x != null && y != null) liste.add(intArrayOf(x, y))
+            }
+        }
+        genieSlotIz[i].clear(); genieSlotIz[i].addAll(liste)
+        genieSlotBosYukle(i)
+    }
+
+    private fun genieSlotKaydet(i: Int) {
+        val sb = StringBuilder()
+        for (p in genieSlotIz[i]) { if (sb.isNotEmpty()) sb.append(';'); sb.append(p[0]).append(',').append(p[1]) }
+        getSharedPreferences("rota", MODE_PRIVATE).edit().putString("gslot$i", sb.toString()).apply()
+    }
+
+    private fun genieSlotBosYukle(i: Int) {
+        val s = profOku("gslotbos$i") ?: return
+        val a = s.split(",").mapNotNull { it.toIntOrNull() }
+        if (a.size >= 3) genieSlotBos[i] = intArrayOf(a[0], a[1], a[2])
+    }
+
+    /** Slota az once (rota kaydi bitince ya da kurulumda) varildi ve o an bos oldugu biliniyor: referans rengi simdi al */
+    private fun genieSlotBosKaydetSimdi(i: Int) {
+        val r = cizimOku()["slotKontrol"] ?: return
+        val f = ScreenSampler.bolge(r[0], r[1], r[2], r[3]) ?: return
+        val ort = genieSlotRenkOrt(f.third) ?: return
+        profYaz("gslotbos$i", ort.joinToString(","))
+        genieSlotBos[i] = ort
+    }
+
+    private fun genieSlotRenkOrt(px: IntArray): IntArray? {
+        if (px.isEmpty()) return null
+        var tr = 0L; var tg = 0L; var tb = 0L
+        for (c in px) { tr += (c shr 16) and 0xff; tg += (c shr 8) and 0xff; tb += c and 0xff }
+        val n = px.size
+        return intArrayOf((tr / n).toInt(), (tg / n).toInt(), (tb / n).toInt())
+    }
+
+    /** Baska bir oyuncu/karakter slotu DOLU gosteriyor mu: isaretlenmis alanin renk ortalamasi, slotun kaydedilen
+     *  'bos' referansindan belirgin sekilde farkliysa dolu sayilir. Alan isaretlenmemisse kontrol atlanir (hep bos varsayilir). */
+    private fun genieSlotDoluMu(i: Int): Boolean {
+        val r = cizimOku()["slotKontrol"] ?: return false
+        val bb = genieSlotBos[i] ?: return false   // referans yoksa (ilk kayitta alinamadiysa) kontrol atlanir
+        val f = ScreenSampler.bolge(r[0], r[1], r[2], r[3]) ?: return false
+        val ort = genieSlotRenkOrt(f.third) ?: return false
+        val fark = Math.abs(ort[0] - bb[0]) + Math.abs(ort[1] - bb[1]) + Math.abs(ort[2] - bb[2])
+        return fark > 45
+    }
+
+    private fun genieSlotKayitBasla(i: Int) {
+        removeOverlay()
+        rotaKayitBasla(2 + i)
+    }
+
+    private fun genieSlotMenu() {
+        for (i in 0 until GENIE_SLOT_SAYISI) if (genieSlotIz[i].isEmpty()) genieSlotYukle(i)
+        val hazirSay = (0 until GENIE_SLOT_SAYISI).count { genieSlotIz[it].size >= 2 }
+        val maddeler = ArrayList<Pair<String, () -> Unit>>()
+        maddeler.add((if (cfg.genieSlotAcik) "✅ Genie Slot modu: AÇIK" else "⬜ Genie Slot modu: KAPALI") to {
+            val cf = Config.load(this)
+            if (!cf.genieSlotAcik && hazirSay == 0) {
+                toast("Önce en az bir slot rotası kaydet")
+            } else {
+                cf.genieSlotAcik = !cf.genieSlotAcik; cf.save(this); cfg = cf
+                ui.postDelayed({ genieSlotMenu() }, 200)
+            }
+        })
+        if (rotaKayit && kayitHedef >= 2) {
+            maddeler.add("⏹ Slot ${kayitHedef - 1} kaydını BİTİR (slota vardın mı?)" to { rotaKayitBitir() })
+        } else {
+            for (i in 0 until GENIE_SLOT_SAYISI) {
+                maddeler.add((if (genieSlotIz[i].size >= 2) "✅ " else "🔴 ") + "Slot ${i + 1} rotasını kaydet (${genieSlotIz[i].size} nokta)" to {
+                    if (!ScreenSampler.running) toast("Önce 🔍 EKRANI TANI'ya bas") else genieSlotKayitBasla(i)
+                })
+            }
+        }
+        maddeler.add("✏ Koordinat / ölüm yazısı / slot kontrolü alanlarını çiz" to { cizimEditoru() })
+        maddeler.add("🛠 Play ve Respawn tuşlarını kaydet" to { openEditor() })
+        maddeler.add("⬅ Menü" to { showMainMenu() })
+        showMenu("🧞 KO Genie Slot kurulumu ($hazirSay/$GENIE_SLOT_SAYISI slot hazır)", maddeler)
+    }
+
+    private fun genieSlotBaslat() {
+        if (gSlotCalisiyor) return
+        for (i in 0 until GENIE_SLOT_SAYISI) if (genieSlotIz[i].size < 2) genieSlotYukle(i)
+        if ((0 until GENIE_SLOT_SAYISI).all { genieSlotIz[it].size < 2 }) {
+            toast("Önce en az bir slot rotası kaydet: ☰ Menü → 🧞 KO Genie Slot kurulumu")
+            stopMacro("Genie Slot: slot rotası yok")
+            return
+        }
+        gSlotCalisiyor = true
+        konumBaslat()
+        TestLog.olay("GSLOT_BASLADI", "slot taraması başlıyor", "")
+        rh.postDelayed({ genieSlotDeneSlot(0) }, 600)
+    }
+
+    private fun genieSlotDurdur(neden: String) {
+        if (!gSlotCalisiyor) return
+        gSlotCalisiyor = false
+        yuruAktif = false; yuruSonuc = null; jBirak()
+        TestLog.olay("GSLOT_DURDU", neden, "")
+    }
+
+    private fun genieSlotDeneSlot(i: Int) {
+        if (!gSlotCalisiyor) return
+        if (i >= GENIE_SLOT_SAYISI) {
+            TestLog.olay("GSLOT_HEPSI_DOLU", "6 slot da dolu/geçersiz, biraz bekleyip baştan deneniyor", "")
+            rh.postDelayed({ genieSlotDeneSlot(0) }, 4000)
+            return
+        }
+        gSlotIdx = i
+        val yol = genieSlotIz[i]
+        if (yol.size < 2) { genieSlotDeneSlot(i + 1); return }
+        if (konumX < 0 || SystemClock.uptimeMillis() - konumAt > 2500L) {
+            rh.postDelayed({ genieSlotDeneSlot(i) }, 500); return
+        }
+        TestLog.olay("GSLOT_YURUYOR", "slot ${i + 1}'e yürünüyor", "nokta=${yol.size}")
+        yuruBaslat(ArrayList(yol), 6.0, 60_000L, planli = true) { ok, neden ->
+            rh.post {
+                if (!gSlotCalisiyor) return@post
+                if (!ok) {
+                    TestLog.olay("GSLOT_YOL_HATA", "slot ${i + 1}: $neden", "")
+                    genieSlotDeneSlot(i + 1)
+                } else {
+                    rh.postDelayed({ genieSlotDolulukKontrol(i) }, 500)
+                }
+            }
+        }
+    }
+
+    private fun genieSlotDolulukKontrol(i: Int) {
+        if (!gSlotCalisiyor) return
+        if (genieSlotDoluMu(i)) {
+            TestLog.olay("GSLOT_DOLU", "slot ${i + 1} dolu, atlanıyor", "")
+            genieSlotDeneSlot(i + 1)
+            return
+        }
+        TestLog.olay("GSLOT_BOS", "slot ${i + 1} boş, Play'e basılıyor", "")
+        genieSlotOyna()
+    }
+
+    private fun genieSlotOyna() {
+        if (!gSlotCalisiyor) return
+        val p = cfg.points.firstOrNull { it.type == "genieOyna" }
+        if (p == null) {
+            toast("Önce ▶ Play tuşunu kaydet: ☰ Menü → 🧞 KO Genie Slot kurulumu")
+            genieSlotDurdur("Play tuşu yok")
+            stopMacro("Play tuşu yok")
+            return
+        }
+        tap(p.x.toFloat(), p.y.toFloat(), cfg.radius.toFloat()) {
+            if (!gSlotCalisiyor) return@tap
+            TestLog.olay("GSLOT_PLAY", "Play'e basıldı, izleme başlıyor", "slot=${gSlotIdx + 1}")
+            rh.postDelayed({ genieSlotOlumKontrol() }, 1500)
+        }
+    }
+
+    private fun genieSlotOlumKontrol() {
+        if (!gSlotCalisiyor) return
+        val r = cizimOku()["olum"]
+        if (r == null) { rh.postDelayed({ genieSlotOlumKontrol() }, 3000); return }
+        val f = ScreenSampler.bolge(r[0], r[1], r[2], r[3])
+        if (f == null || f.first < 4 || f.second < 4) { rh.postDelayed({ genieSlotOlumKontrol() }, 1500); return }
+        val bm = Bitmap.createBitmap(f.third, f.first, f.second, Bitmap.Config.ARGB_8888)
+        val buyuk = Bitmap.createScaledBitmap(bm, f.first * 4, f.second * 4, true)
+        BotKontrol.metin(buyuk) { metin ->
+            rh.post {
+                if (!gSlotCalisiyor) return@post
+                val t = (metin ?: "").lowercase()
+                if (t.contains("respawn") || t.contains("died") || t.contains("dead")) genieSlotRespawnBas()
+                else rh.postDelayed({ genieSlotOlumKontrol() }, 2000)
+            }
+        }
+    }
+
+    private fun genieSlotRespawnBas() {
+        if (!gSlotCalisiyor) return
+        val p = cfg.points.firstOrNull { it.type == "genieRespawn" }
+        if (p == null) {
+            toast("Önce 💀 Respawn tuşunu kaydet: ☰ Menü → 🧞 KO Genie Slot kurulumu")
+            rh.postDelayed({ genieSlotOlumKontrol() }, 2000)
+            return
+        }
+        tap(p.x.toFloat(), p.y.toFloat(), cfg.radius.toFloat()) {
+            if (!gSlotCalisiyor) return@tap
+            TestLog.olay("GSLOT_RESPAWN", "Respawn'a basıldı, Town dönüşü bekleniyor", "")
+            rh.postDelayed({ genieSlotTownBekle(0) }, 3000)
+        }
+    }
+
+    private fun genieSlotTownBekle(n: Int) {
+        if (!gSlotCalisiyor) return
+        // Town'a otomatik donusun kesin olarak algilanmasi icin ayri bir isaret yok; sabit bir sure
+        // bekleyip 1. slottan yeniden denenir (ilk kullanicinin test geri bildirimiyle ayarlanacak).
+        if (n >= 6) { genieSlotDeneSlot(0); return }
+        rh.postDelayed({ genieSlotTownBekle(n + 1) }, 1500)
+    }
+
     private fun townDurum(): String {
         if (!testCalisiyor || !cfg.townAcik) return ""
         if (rotaCalisiyor) return "🏙boşaltma "
@@ -7900,6 +8143,7 @@ class MacroService : AccessibilityService() {
             }
         }
         running = false
+        if (gSlotCalisiyor) genieSlotDurdur("bot durduruldu")
         if (slotDonuyor) {
             slotDonuyor = false
             yuruAktif = false
@@ -8035,6 +8279,12 @@ class MacroService : AccessibilityService() {
         }
         // Genie hizlandirma: ekran okuma yok, pot/minor/kutu/mob secme yok; sadece skill + seri kilic
         if (genieAktif()) { genieAdim(now); return }
+        // KO Genie Slot: tamamen ayri, kendi kendini postDelayed zinciriyle yuruten bir mod.
+        // Burada sadece bir kere baslatilir; gerisi kendi dongusunde ilerler, adim dongusu beklemede kalir.
+        if (genieSlotAktif()) {
+            if (!gSlotCalisiyor) genieSlotBaslat()
+            stepPlanla(2000); return
+        }
         // Otomatik ekran tanima: once olcegi bul, sonra her seyi ona gore yerlestir
         if (otoMod && olcek == null) {
             if (now - sonTarama >= 1500) {

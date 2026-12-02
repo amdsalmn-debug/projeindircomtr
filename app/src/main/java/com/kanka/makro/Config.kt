@@ -160,6 +160,7 @@ class Config {
     var pkOkuma = false       // PK: can/mana/hedef ekrandan okunsun mu (kapali = sadece tus basma)
     var genieModu = false     // Genie hizlandirma: oyunun Genie'si acikken sadece skill + seri kilic
     var genieKilicMs = 150    // Genie modunda kilica basma araligi (ms)
+    var genieSlotAcik = false // KO Mobile: 6 slotu sirayla gezip bosunu bulup oyunun Genie'sini Play ile baslatma modu
     var mpOncelik = false     // KO: ikisi de dusukse once MP iksiri (minor manayla calistigi icin)
     var skillAraMs = 800      // PK: iki skill arasi oyunun ortak beklemesi (ms); videoda olculen ~0.8 sn
     var minorAktif = true   // Minor ac/kapa (oyun ici ayarlardan)
@@ -220,7 +221,7 @@ class Config {
             .put("hpStop", hpStop).put("lootOn", lootOn).put("otoArayuz", otoArayuz).put("tuslarOto", tuslarOto)
             .put("hpYuzde", hpYuzde).put("mpYuzde", mpYuzde).put("menzilSn", menzilSn).put("menzilAktif", menzilAktif).put("minorYuzde", minorYuzde).put("skillAraMs", skillAraMs).put("mpOncelik", mpOncelik).put("oncelik", oncelik).put("padSkillDurur", padSkillDurur).put("padKamera", padKamera).put("padAcik", padAcik).put("pkOkuma", pkOkuma)
             .put("testModu", testModu).put("testBasamak", testBasamak).put("testAltMs", testAltMs)
-            .put("testSureDk", testSureDk).put("testStallDk", testStallDk).put("testDcSn", testDcSn).put("rotaAcik", rotaAcik).put("rotaSatir", rotaSatir).put("townAcik", townAcik).put("townDk", townDk).put("slotSapma", slotSapma).put("slotKilit", slotKilit).put("slotKx", slotKx).put("slotKy", slotKy).put("slotKr", slotKr).put("genieModu", genieModu).put("genieKilicMs", genieKilicMs).put("minorAktif", minorAktif)
+            .put("testSureDk", testSureDk).put("testStallDk", testStallDk).put("testDcSn", testDcSn).put("rotaAcik", rotaAcik).put("rotaSatir", rotaSatir).put("townAcik", townAcik).put("townDk", townDk).put("slotSapma", slotSapma).put("slotKilit", slotKilit).put("slotKx", slotKx).put("slotKy", slotKy).put("slotKr", slotKr).put("genieModu", genieModu).put("genieKilicMs", genieKilicMs).put("genieSlotAcik", genieSlotAcik).put("minorAktif", minorAktif)
             .put("menzilBekleSn", menzilBekleSn).put("alanAktif", alanAktif).put("alanW", alanW).put("alanH", alanH).put("alanCy", alanCy)
             .put("kilitler", JSONArray().apply { kilitler.forEach { put(it.toJson()) } })
         return o
@@ -384,12 +385,13 @@ class Config {
             else -> "cfg"
         }
 
-        // ---------- Oyun: MykoMobile / NowaOnline ----------
-        /** "myko" ya da "nowa". KO Mobile ve RevengerOnline destegi kaldirildi: eskiden
-         *  kaydedilmis bir profilde hala "ko"/"rev" yazsa bile artik myko'ya duser. */
+        // ---------- Oyun: MykoMobile / NowaOnline / KO Mobile (sadece Genie Slot modu icin) ----------
+        /** "myko", "nowa" ya da "ko". RevengerOnline destegi kaldirildi: eskiden kaydedilmis
+         *  bir profilde hala "rev" yazsa bile artik myko'ya duser. KO Mobile genel savas/kutu/
+         *  banka otomasyonu icin degil, sadece "Genie Slot" modu icin geri eklendi. */
         fun oyun(ctx: Context): String {
             val o = genel(ctx).getString("oyun", "myko") ?: "myko"
-            return if (o == "ko" || o == "rev") "myko" else o
+            return if (o == "rev") "myko" else o
         }
 
         fun koMu(ctx: Context): Boolean = oyun(ctx) == "ko" && !pazarMi(ctx)
@@ -537,6 +539,7 @@ class Config {
                 c.slotKr = o.optInt("slotKr", 15).coerceIn(5, 60)
                 c.genieModu = o.optBoolean("genieModu", false)
                 c.genieKilicMs = o.optInt("genieKilicMs", 150).coerceIn(50, 2000)
+                c.genieSlotAcik = o.optBoolean("genieSlotAcik", false)
                 c.oncelik = o.optString("oncelik", "").ifEmpty {
                     if (c.mpOncelik) "mp,hp,minor,heal,buff,kutu,atak" else ONCELIK_VARSAYILAN
                 }

@@ -1027,7 +1027,7 @@ class MainActivity : Activity() {
 
     /** "Oyun seç" listesi: seçilen oyun için yeniden "Bağlan" gerekir */
     private fun oyunListesi() {
-        val oyunlar = listOf("MykoMobile" to "myko", "NowaOnline" to "nowa")
+        val oyunlar = listOf("MykoMobile" to "myko", "NowaOnline" to "nowa", "KO Mobile (Genie Slot)" to "ko")
         AlertDialog.Builder(this)
             .setTitle("Oyun seç")
             .setItems(oyunlar.map { it.first }.toTypedArray()) { _, i ->
