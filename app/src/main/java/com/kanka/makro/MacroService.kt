@@ -3556,7 +3556,10 @@ class MacroService : AccessibilityService() {
         if (Config.genieMi(this)) listOf("⚔ Kılıç" to { onPick("saldiri") })
         else if (Config.koMu(this)) listOf(
             // KO Genie Slot modu TAMAMEN ayrı: saldırı/skill/pot/heal/buff/mob seç/kutu YOK,
-            // sadece oyunun kendi Genie'sini başlatan Play ve öldükten sonraki Respawn.
+            // sadece oyunun kendi Genie'sini başlatan Play, öldükten sonraki Respawn, ve yürüme
+            // joystick'i (bu olmadan bot varsayılan Myko konumunu dener, KO'da joystick farklı
+            // yerde olduğu için karakter HİÇ hareket etmiyordu).
+            "🕹 Oyunun yürüme joystick'i (halkanın ortasına)" to { onPick("joy") },
             "▶ Play (Genie Slot)" to { onPick("genieOyna") },
             "💀 Respawn (Genie Slot)" to { onPick("genieRespawn") }
         ) else listOf(
@@ -7327,11 +7330,12 @@ class MacroService : AccessibilityService() {
         val olumVar = cizili.containsKey("olum")
         val oynaVar = cfg.points.any { it.type == "genieOyna" }
         val respawnVar = cfg.points.any { it.type == "genieRespawn" }
+        val joyVar = cfg.points.any { it.type == "joy" }
         if (rotaKayit && kayitHedef >= 2) {
             genieSlotKayitKartiGoster(kayitHedef - 2)
             return
         }
-        val tamam = koordVar && oynaVar && respawnVar && olumVar && hazirSay > 0
+        val tamam = koordVar && oynaVar && respawnVar && olumVar && joyVar && hazirSay > 0
         if (tamam && cfg.genieSlotAcik) {
             // Kurulum tamam ve mod açık: her açılışta 14 maddelik kontrol listesini yeniden
             // göstermek yerine kısa bir özet — kalabalık/kafa karıştırıcı menü şikayetine karşı.
@@ -7356,20 +7360,23 @@ class MacroService : AccessibilityService() {
         val olumVar = cizili.containsKey("olum")
         val oynaVar = cfg.points.any { it.type == "genieOyna" }
         val respawnVar = cfg.points.any { it.type == "genieRespawn" }
+        val joyVar = cfg.points.any { it.type == "joy" }
         if (rotaKayit && kayitHedef >= 2) {
             genieSlotKayitKartiGoster(kayitHedef - 2)
             return
         }
         val baslik = "🧞 KO Genie Slot kurulumu\n" +
             (if (koordVar) "✅ 1) Koordinat alanı çizili\n" else "⬜ 1) Koordinat alanını çiz — ZORUNLU, hiçbir şey bundan önce çalışmaz\n") +
-            (if (oynaVar && respawnVar) "✅ 2) Play + Respawn tuşları kayıtlı\n" else "⬜ 2) Play ve Respawn tuşlarını kaydet\n") +
-            (if (olumVar) "✅ 3) Ölüm yazısı alanı çizili\n" else "⬜ 3) Ölüm yazısı alanını çiz\n") +
-            "📍 4) Slot rotaları: $hazirSay/$GENIE_SLOT_SAYISI hazır\n" +
+            (if (joyVar) "✅ 2) Yürüme joystick'i kayıtlı\n" else "⬜ 2) Yürüme joystick'i — ZORUNLU, yoksa bot hangi düğmeyi süreceğini bilmez, karakter hiç hareket etmez\n") +
+            (if (oynaVar && respawnVar) "✅ 3) Play + Respawn tuşları kayıtlı\n" else "⬜ 3) Play ve Respawn tuşlarını kaydet\n") +
+            (if (olumVar) "✅ 4) Ölüm yazısı alanı çizili\n" else "⬜ 4) Ölüm yazısı alanını çiz\n") +
+            "📍 5) Slot rotaları: $hazirSay/$GENIE_SLOT_SAYISI hazır\n" +
             (if (cfg.genieSlotAcik) "✅ Mod: AÇIK" else "⬜ Mod: KAPALI")
         val maddeler = ArrayList<Pair<String, () -> Unit>>()
         if (!koordVar) maddeler.add("1️⃣ Koordinat alanını çiz (ÖNCE BUNU YAP)" to { cizimEditoru() })
-        if (!oynaVar || !respawnVar) maddeler.add("2️⃣ Play / Respawn tuşlarını kaydet" to { openEditor() })
-        if (!olumVar) maddeler.add("3️⃣ Ölüm yazısı alanını çiz" to { cizimEditoru() })
+        if (!joyVar) maddeler.add("2️⃣ Yürüme joystick'ini kaydet (ZORUNLU)" to { openEditor() })
+        if (!oynaVar || !respawnVar) maddeler.add("3️⃣ Play / Respawn tuşlarını kaydet" to { openEditor() })
+        if (!olumVar) maddeler.add("4️⃣ Ölüm yazısı alanını çiz" to { cizimEditoru() })
         if (koordVar) {
             for (i in 0 until GENIE_SLOT_SAYISI) {
                 maddeler.add((if (genieSlotIz[i].size >= 2) "✅ " else "🔴 ") + "Slot ${i + 1} rotasını kaydet (${genieSlotIz[i].size} nokta)" to {
@@ -7402,6 +7409,13 @@ class MacroService : AccessibilityService() {
         if (!ScreenSampler.running) {
             toast("Önce 🔍 EKRANI TANI'ya bas")
             stopMacro("Genie Slot: ekran okuma kapalı")
+            return
+        }
+        if (cfg.points.none { it.type == "joy" }) {
+            // Bu olmadan jTaban() Myko icin tahmin edilmis sabit bir konuma duser; KO'da joystick
+            // farkli yerde oldugu icin karakter HIC hareket etmiyordu (sessizce, hata vermeden).
+            toast("Önce yürüme joystick'ini kaydet: ☰ Menü → 🧞 KO Genie Slot kurulumu")
+            stopMacro("Genie Slot: joystick konumu yok")
             return
         }
         for (i in 0 until GENIE_SLOT_SAYISI) if (genieSlotIz[i].size < 2) genieSlotYukle(i)
