@@ -5972,24 +5972,37 @@ class MacroService : AccessibilityService() {
     }
 
     private val konumRegex = Regex("(\\d{2,4})\\D{1,3}(\\d{2,4})")
+    private val konumSatirRegex = Regex("^\\s*(\\d{2,4})\\s*[,.]\\s*(\\d{2,4})\\s*$")
 
     private fun konumIsle(metin: String?) {
         if (metin == null) {
             konumOkunamadi("OCR boş döndü")
             return
         }
-        var t = metin.replace('\n', ' ').replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
+        var tHam = metin.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
         if (Config.nowaMi(this)) {
             // NowaOnline yazı tipinde OCR '1'i 'L', '3'ü 'a/A' okuyor (raporlardan: "aL3,345" = 313,345)
-            t = t.replace('L', '1').replace('A', '3').replace('a', '3')
+            tHam = tHam.replace('L', '1').replace('A', '3').replace('a', '3')
         }
         var x = -1
         var y = -1
-        val m = konumRegex.find(t)
+        // KO (ve genel olarak cizilen kutu biraz gevsekse): satirin TAMAMI "sayi,sayi" ise once onu dene.
+        // Kutuya "Level:70" gibi komsu bir yazi az da olsa girmisse, satirlar birlestirilince regex
+        // yanlislikla iki ayri yazidan rakam birlestirip SABIT/yanlis bir "konum" kilitleyebiliyordu.
+        for (line in tHam.split('\n')) {
+            val lm = konumSatirRegex.find(line.trim())
+            if (lm != null) {
+                x = lm.groupValues[1].toIntOrNull() ?: -1
+                y = lm.groupValues[2].toIntOrNull() ?: -1
+                break
+            }
+        }
+        val t = tHam.replace('\n', ' ')
+        val m = if (x >= 0) null else konumRegex.find(t)
         if (m != null) {
             x = m.groupValues[1].toIntOrNull() ?: -1
             y = m.groupValues[2].toIntOrNull() ?: -1
-        } else {
+        } else if (x < 0) {
             val d = t.filter { it.isDigit() }
             if (d.length == 6) {
                 x = d.substring(0, 3).toIntOrNull() ?: -1
@@ -6141,9 +6154,18 @@ class MacroService : AccessibilityService() {
         }
     }
 
+    private var kayitKonumBekleSay = 0
+
     private fun kayitKontrol() {
         val simdi = SystemClock.uptimeMillis()
-        if (konumX < 0 || simdi - konumAt > 2500L) return
+        if (konumX < 0 || simdi - konumAt > 2500L) {
+            kayitKonumBekleSay++
+            // Rapor sessiz kalmasin: kayit sirasinda koordinat hic okunamiyorsa bunu gorelim
+            // (ScreenSampler.running burada da loglaniyor: ekran yakalama tamamen kapanmis olabilir)
+            if (kayitKonumBekleSay % 6 == 1) TestLog.olay("KAYIT_KONUM_YOK", "kayıt sırasında koordinat okunamıyor", "ekran_yakalama=${ScreenSampler.running} deneme=$kayitKonumBekleSay")
+            return
+        }
+        kayitKonumBekleSay = 0
         val son = kayitSonKonum
         if (son == null || Math.hypot((konumX - son[0]).toDouble(), (konumY - son[1]).toDouble()) > 1.5) {
             kayitSonKonum = intArrayOf(konumX, konumY)
@@ -6223,6 +6245,7 @@ class MacroService : AccessibilityService() {
                 TestLog.olay("ROTA_KAYDEDILDI", "${rotaIz.size} nokta", "uzunluk=${uz.toInt()} baslangic=${ilk[0]},${ilk[1]} bitis=${son[0]},${son[1]}")
                 toast("✅ Rota kaydedildi: ${rotaIz.size} nokta, yaklaşık ${uz.toInt()} birim")
             } else {
+                TestLog.olay("KAYIT_COK_KISA", "kayıt çok kısa, rota değişmedi", "nokta=${rotaYeni.size} hedef=$kayitHedef ekran_yakalama=${ScreenSampler.running}")
                 toast("Kayıt çok kısa (${rotaYeni.size} nokta), rota değişmedi")
             }
             if (!konumGerekliMi()) konumDurdur()
