@@ -371,7 +371,7 @@ class MacroService : AccessibilityService() {
                 val pk = it.activityInfo.packageName
                 val ad = it.loadLabel(pm).toString()
                 if (oyun == "ko") pk.contains("komobile", true) || ad.contains("ko mobile", true) ||
-                    ad.contains("komobile", true)
+                    ad.contains("komobile", true) || pk.equals("com.cwo.classic", true)
                 else if (oyun == "rev") pk.contains("revenger", true) || ad.contains("revenger", true)
                 else if (oyun == "nowa") pk.contains("nowa", true) || ad.contains("nowa", true)
                 else pk.contains("myko", true) || ad.contains("myko", true)
@@ -405,7 +405,7 @@ class MacroService : AccessibilityService() {
         val oyun = oyunPaketiBul()
         if (oyun != null && p == oyun) return true
         if (oyunPaketi.isNotEmpty() && p == oyunPaketi) return true
-        return if (Config.koMu(this)) p.contains("komobile", true)
+        return if (Config.koMu(this)) p.contains("komobile", true) || p.equals("com.cwo.classic", true)
         else if (Config.revMi(this)) p.contains("revenger", true)
         else if (Config.nowaMi(this)) p.contains("nowa", true)
         else p.contains("myko", true)
@@ -537,7 +537,7 @@ class MacroService : AccessibilityService() {
             k.contains("revenger") -> "rev"
             k.contains("nowa") -> "nowa"
             k.contains("myko") -> "myko"          // "mykomobile" içinde "komobile" de geçer: önce Myko
-            k.contains("komobile") -> "ko"
+            k.contains("komobile") || k == "com.cwo.classic" -> "ko"
             else -> null
         }
     }

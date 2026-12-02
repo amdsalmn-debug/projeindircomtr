@@ -1382,7 +1382,7 @@ class MainActivity : Activity() {
             val hit = pm.queryIntentActivities(q, 0).firstOrNull {
                 val pk = it.activityInfo.packageName
                 val ad = it.loadLabel(pm).toString()
-                if (ko) pk.contains("komobile", true) || ad.contains("ko mobile", true) || ad.contains("komobile", true)
+                if (ko) pk.contains("komobile", true) || ad.contains("ko mobile", true) || ad.contains("komobile", true) || pk.equals("com.cwo.classic", true)
                 else if (Config.revMi(this)) pk.contains("revenger", true) || ad.contains("revenger", true)
                 else if (Config.nowaMi(this)) pk.contains("nowa", true) || ad.contains("nowa", true)
                 else pk.contains("myko", true) || ad.contains("myko", true)
