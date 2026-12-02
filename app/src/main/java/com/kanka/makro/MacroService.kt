@@ -1432,6 +1432,19 @@ class MacroService : AccessibilityService() {
             )
             return
         }
+        if (Config.koMu(this)) {
+            // KO Genie Slot: saldiri/skill/pot/banka ile ilgisi yok, tek ekrana sigdir
+            showMenu(
+                "Menü",
+                listOf<Pair<String, () -> Unit>>(
+                    "🧞 KO Genie Slot kurulumu" to { genieSlotMenu() },
+                    "📋 Raporu kopyala" to { raporKopyala() },
+                    "🧹 Ekran öğrenmesini sıfırla" to { profilSifirla() },
+                    "⚙ Uygulamayı aç" to { openApp() }
+                )
+            )
+            return
+        }
         // Eskiden tum ogeler tek (uzun) listede, 2 sutunlu karmasik bir ekran olusturuyordu.
         // Artik kisim kisim: ana menu sadece kategori basliklarini gosterir, her biri kendi
         // alt menusunu acar (her alt menude "Geri" ile buraya donulur).
@@ -4902,6 +4915,7 @@ class MacroService : AccessibilityService() {
         ((Config.pkMi(this) && !Config.botGorunur("pk")) || (Config.pazarMi(this) && !Config.botGorunur("pazar")))
 
     private fun modMenu() {
+        if (Config.koMu(this)) { genieSlotMenu(); return }
         val farmAcik = Config.botGorunur("farm")
         val pkAcik = Config.botGorunur("pk")
         val pazarAcik = false   // Pazar Bot kaldirildi (kullanici istegiyle): artik hic secilemez
@@ -7207,35 +7221,75 @@ class MacroService : AccessibilityService() {
 
     private fun genieSlotKayitBasla(i: Int) {
         removeOverlay()
+        kartKapat()
         rotaKayitBasla(2 + i)
+        genieSlotKayitKartiGoster(i)
+    }
+
+    /** Kayıt sürerken canlı koordinatı gösteren, elle BİTİR/YENİDEN BAŞLAT/İPTAL butonlu kart.
+     *  Koordinat okunamıyorsa (OCR başarısız) burada anında görülür; standart "durunca otomatik biter"
+     *  beklemeye gerek yok, kullanıcı slota vardığında doğrudan bitirebilir. */
+    private fun genieSlotKayitKartiGoster(i: Int) {
+        val r = object : Runnable {
+            override fun run() {
+                if (!rotaKayit || kayitHedef != 2 + i) return
+                val taze = konumX >= 0 && SystemClock.uptimeMillis() - konumAt < 2500L
+                val konumTxt = if (taze) "📍 Okunan koordinat: $konumX,$konumY" else "⚠ Koordinat okunamıyor (önce ✏ Koordinat alanını çiz!)"
+                kartGoster("🔴 Slot ${i + 1} rotası kaydediliyor (${genieSlotIz[i].size.coerceAtLeast(rotaYeni.size)} nokta)",
+                    "Karakteri Town'dan slot ${i + 1}'e yürüt.\n\n$konumTxt\n\nSlota vardığında aşağıdan bitir.", listOf(
+                    "🔄 Yeniden başlat" to { kartKapat(); genieSlotKayitBasla(i) },
+                    "✅ Vardım, bitir" to { kartKapat(); rotaKayitBitir() },
+                    "✖ İptal" to { kartKapat(); rotaKayit = false }
+                ))
+                ui.postDelayed(this, 800)
+            }
+        }
+        ui.post(r)
     }
 
     private fun genieSlotMenu() {
         for (i in 0 until GENIE_SLOT_SAYISI) if (genieSlotIz[i].isEmpty()) genieSlotYukle(i)
         val hazirSay = (0 until GENIE_SLOT_SAYISI).count { genieSlotIz[it].size >= 2 }
-        val maddeler = ArrayList<Pair<String, () -> Unit>>()
-        maddeler.add((if (cfg.genieSlotAcik) "✅ Genie Slot modu: AÇIK" else "⬜ Genie Slot modu: KAPALI") to {
-            val cf = Config.load(this)
-            if (!cf.genieSlotAcik && hazirSay == 0) {
-                toast("Önce en az bir slot rotası kaydet")
-            } else {
-                cf.genieSlotAcik = !cf.genieSlotAcik; cf.save(this); cfg = cf
-                ui.postDelayed({ genieSlotMenu() }, 200)
-            }
-        })
+        val cizili = cizimOku()
+        val koordVar = cizili.containsKey("koord")
+        val olumVar = cizili.containsKey("olum")
+        val oynaVar = cfg.points.any { it.type == "genieOyna" }
+        val respawnVar = cfg.points.any { it.type == "genieRespawn" }
         if (rotaKayit && kayitHedef >= 2) {
-            maddeler.add("⏹ Slot ${kayitHedef - 1} kaydını BİTİR (slota vardın mı?)" to { rotaKayitBitir() })
-        } else {
+            genieSlotKayitKartiGoster(kayitHedef - 2)
+            return
+        }
+        val baslik = "🧞 KO Genie Slot kurulumu\n" +
+            (if (koordVar) "✅ 1) Koordinat alanı çizili\n" else "⬜ 1) Koordinat alanını çiz — ZORUNLU, hiçbir şey bundan önce çalışmaz\n") +
+            (if (oynaVar && respawnVar) "✅ 2) Play + Respawn tuşları kayıtlı\n" else "⬜ 2) Play ve Respawn tuşlarını kaydet\n") +
+            (if (olumVar) "✅ 3) Ölüm yazısı alanı çizili\n" else "⬜ 3) Ölüm yazısı alanını çiz\n") +
+            "📍 4) Slot rotaları: $hazirSay/$GENIE_SLOT_SAYISI hazır\n" +
+            (if (cfg.genieSlotAcik) "✅ Mod: AÇIK" else "⬜ Mod: KAPALI")
+        val maddeler = ArrayList<Pair<String, () -> Unit>>()
+        if (!koordVar) maddeler.add("1️⃣ Koordinat alanını çiz (ÖNCE BUNU YAP)" to { cizimEditoru() })
+        if (!oynaVar || !respawnVar) maddeler.add("2️⃣ Play / Respawn tuşlarını kaydet" to { openEditor() })
+        if (!olumVar) maddeler.add("3️⃣ Ölüm yazısı alanını çiz" to { cizimEditoru() })
+        if (koordVar) {
             for (i in 0 until GENIE_SLOT_SAYISI) {
                 maddeler.add((if (genieSlotIz[i].size >= 2) "✅ " else "🔴 ") + "Slot ${i + 1} rotasını kaydet (${genieSlotIz[i].size} nokta)" to {
                     if (!ScreenSampler.running) toast("Önce 🔍 EKRANI TANI'ya bas") else genieSlotKayitBasla(i)
                 })
             }
+        } else if (hazirSay == 0) {
+            maddeler.add("⚠ Önce 1. adımı (koordinat alanı) yap, sonra slot kaydı açılır" to { toast("Önce koordinat alanını çiz") })
         }
-        maddeler.add("✏ Koordinat / ölüm yazısı / slot kontrolü alanlarını çiz" to { cizimEditoru() })
-        maddeler.add("🛠 Play ve Respawn tuşlarını kaydet" to { openEditor() })
+        maddeler.add("✏ Çizimleri aç (koordinat / ölüm / slot kontrolü)" to { cizimEditoru() })
+        maddeler.add((if (cfg.genieSlotAcik) "✅ Genie Slot modu: AÇIK (kapat)" else "⬜ Genie Slot modu: AÇ") to {
+            val cf = Config.load(this)
+            if (!cf.genieSlotAcik && (hazirSay == 0 || !koordVar)) {
+                toast("Önce koordinat alanını çiz ve en az bir slot rotası kaydet")
+            } else {
+                cf.genieSlotAcik = !cf.genieSlotAcik; cf.save(this); cfg = cf
+                ui.postDelayed({ genieSlotMenu() }, 200)
+            }
+        })
         maddeler.add("⬅ Menü" to { showMainMenu() })
-        showMenu("🧞 KO Genie Slot kurulumu ($hazirSay/$GENIE_SLOT_SAYISI slot hazır)", maddeler)
+        showMenu(baslik, maddeler)
     }
 
     private fun genieSlotBaslat() {
