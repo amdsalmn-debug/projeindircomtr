@@ -2010,10 +2010,12 @@ class MacroService : AccessibilityService() {
         "slotKontrol" to ("Slotta başka oyuncu kontrol alanı" to 0xFFBB86FC.toInt())
     )
     /** Kullanıcının çizdiği 3 şey: HP/MP/koordinat TEK karede (içinden bot kendisi ayırır), mob can çubuğu, Collect All.
-     *  KO Genie Slot modunda ayrıca: ölüm yazısı ve slot doluluk alanı. */
+     *  KO Genie Slot modu TAMAMEN farklı: HP/MP/mob/collect bu modda hiç kullanılmıyor; sadece koordinat
+     *  sayılarının (KO'da HP/MP renkli çubuk değil, bu yüzden hudCoz'un otomatik ayırması işe yaramıyor —
+     *  doğrudan sadece sayıların olduğu dar kutu çizilir), ölüm yazısı ve slot doluluk alanı. */
     private val CIZIM_SECIM_TEMEL = listOf("hud", "hedef", "collect")
     private fun cizimSecimListesi(): List<String> =
-        CIZIM_SECIM_TEMEL + (if (Config.koMu(this) && cfg.genieSlotAcik) listOf("olum", "slotKontrol") else emptyList())
+        if (Config.koMu(this) && cfg.genieSlotAcik) listOf("koord", "olum", "slotKontrol") else CIZIM_SECIM_TEMEL
     private var cizimKok: FrameLayout? = null
     @Volatile private var cizimKoord: IntArray? = null
 
@@ -2397,6 +2399,7 @@ class MacroService : AccessibilityService() {
                 "hud" -> "✏ Sol üstte HP çubuğu + MP çubuğu + koordinatın HEPSİNİ içine alan TEK bir kare çiz. Bot içinden kendisi ayırır."
                 "hedef" -> "👆 Mob can çubuğuna bir kere DOKUN, bot çubuğu kendisi bulur. (Önce oyunda bir mob seçili olsun.)"
                 "collect" -> "✏ Collect All penceresinin etrafına kare çiz. (Önce bir kutu aç, pencere açıkken gel.)"
+                "koord" -> "✏ 'Level:NN' yazısının ALTINDA, yürüdükçe değişen koordinat sayılarının (ör. 1386,1144) olduğu dar alanı çiz. Sadece sayılar, üstündeki Level ve altındaki saat/timer alana girmesin."
                 "olum" -> "✏ Karakter öldüğünde ekranda çıkan 'You died' / 'Respawn' yazısının olduğu alanı çiz."
                 "slotKontrol" -> "✏ Slota vardığında karakterin durduğu, başka bir oyuncu görünebilecek alanı çiz."
                 else -> "✏ Collect All penceresinin etrafına kare çiz. (Önce bir kutu aç, pencere açıkken gel.)"
@@ -3531,7 +3534,13 @@ class MacroService : AccessibilityService() {
     }
 
     private fun turListesi(onPick: (String) -> Unit): List<Pair<String, () -> Unit>> =
-        if (Config.genieMi(this)) listOf("⚔ Kılıç" to { onPick("saldiri") }) else listOf(
+        if (Config.genieMi(this)) listOf("⚔ Kılıç" to { onPick("saldiri") })
+        else if (Config.koMu(this) && cfg.genieSlotAcik) listOf(
+            // KO Genie Slot modu TAMAMEN ayrı: saldırı/skill/pot/heal/buff/mob seç/kutu YOK,
+            // sadece oyunun kendi Genie'sini başlatan Play ve öldükten sonraki Respawn.
+            "▶ Play (Genie Slot)" to { onPick("genieOyna") },
+            "💀 Respawn (Genie Slot)" to { onPick("genieRespawn") }
+        ) else listOf(
         "✨ Skill" to { onPick("skill") },
         "❤ HP pot" to { onPick("hp_pot") },
         "💧 MP pot" to { onPick("mp_pot") },
@@ -3542,10 +3551,6 @@ class MacroService : AccessibilityService() {
         "🕹 Oyunun yürüme joystick'i (halkanın ortasına)" to { onPick("joy") },
         "🛡 Buff (süreyle)" to { onPick("buff") }
     ) + (if (Config.koMu(this)) listOf("📦 Kutu butonu (KO)" to { onPick("kutu") }) else emptyList()) +
-        (if (Config.koMu(this) && cfg.genieSlotAcik) listOf(
-            "▶ Play (Genie Slot)" to { onPick("genieOyna") },
-            "💀 Respawn (Genie Slot)" to { onPick("genieRespawn") }
-        ) else emptyList()) +
         (if (Config.minorVar(this)) listOf("💚 Minor" to { onPick("minor") }) else emptyList())
 
     // ---- Genie hizlandirma ----
@@ -5905,8 +5910,9 @@ class MacroService : AccessibilityService() {
             val rr = (c shr 16) and 0xff
             val g = (c shr 8) and 0xff
             val b = c and 0xff
-            val v = if (rvK) {
-                // beyaz/açık gri yazı: üç kanal da yüksek ve birbirine yakın
+            val v = if (rvK || Config.koMu(this)) {
+                // beyaz/açık gri yazı: üç kanal da yüksek ve birbirine yakın (RevengerOnline VE KO Mobile'ın
+                // koordinat yazısı yeşilimsi değil beyaz; eski eşik bunu "yazı yok" sanıp hep boş dönüyordu)
                 if (rr > 190 && g > 190 && b > 190 && maxOf(rr, g, b) - minOf(rr, g, b) < 45) minOf(rr, g, b) else 0
             } else if (g - b > 20 && g >= rr - 10) g else 0
             sc[i] = v
