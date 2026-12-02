@@ -5964,7 +5964,9 @@ class MacroService : AccessibilityService() {
             out[i] = (0xFF shl 24) or (gri shl 16) or (gri shl 8) or gri
         }
         val bm = Bitmap.createBitmap(out, w, hh, Bitmap.Config.ARGB_8888)
-        val buyuk = Bitmap.createScaledBitmap(bm, w * 5, hh * 5, true)
+        // KO'da koordinat yazısı diğer oyunlara göre küçük: OCR daha güvenilir okusun diye daha fazla büyüt
+        val kat = if (Config.koMu(this)) 8 else 5
+        val buyuk = Bitmap.createScaledBitmap(bm, w * kat, hh * kat, true)
         konumOkunuyor = true
         BotKontrol.metin(buyuk) { metin ->
             rh.post {
