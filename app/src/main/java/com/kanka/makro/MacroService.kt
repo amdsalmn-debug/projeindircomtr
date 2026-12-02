@@ -1493,7 +1493,7 @@ class MacroService : AccessibilityService() {
                 "📋 Kurulum adımları" to { kurulumListesi() },
                 "⚙ Ayarlar" to { ayarKarti() },
                 "🛠 Tuşları düzenle" to { openEditor() },
-                "✏ Ekranı çizerek işaretle" to { if (Config.koMu(this) && !cfg.genieSlotAcik) toast("KO'da gerekmiyor: barları bot kendisi buluyor") else cizimEditoru() },
+                "✏ Ekranı çizerek işaretle" to { cizimEditoru() },
                 "🧹 Ekran öğrenmesini sıfırla" to { profilSifirla() },
                 "👤 Profiller" to { profilMenu() },
                 "⬅ Menü" to { showMainMenu() }
@@ -2028,7 +2028,7 @@ class MacroService : AccessibilityService() {
      *  doğrudan sadece sayıların olduğu dar kutu çizilir), ölüm yazısı ve slot doluluk alanı. */
     private val CIZIM_SECIM_TEMEL = listOf("hud", "hedef", "collect")
     private fun cizimSecimListesi(): List<String> =
-        if (Config.koMu(this) && cfg.genieSlotAcik) listOf("koord", "olum", "slotKontrol") else CIZIM_SECIM_TEMEL
+        if (Config.koMu(this)) listOf("koord", "olum", "slotKontrol") else CIZIM_SECIM_TEMEL
     private var cizimKok: FrameLayout? = null
     @Volatile private var cizimKoord: IntArray? = null
 
@@ -3548,7 +3548,7 @@ class MacroService : AccessibilityService() {
 
     private fun turListesi(onPick: (String) -> Unit): List<Pair<String, () -> Unit>> =
         if (Config.genieMi(this)) listOf("⚔ Kılıç" to { onPick("saldiri") })
-        else if (Config.koMu(this) && cfg.genieSlotAcik) listOf(
+        else if (Config.koMu(this)) listOf(
             // KO Genie Slot modu TAMAMEN ayrı: saldırı/skill/pot/heal/buff/mob seç/kutu YOK,
             // sadece oyunun kendi Genie'sini başlatan Play ve öldükten sonraki Respawn.
             "▶ Play (Genie Slot)" to { onPick("genieOyna") },
@@ -7226,25 +7226,66 @@ class MacroService : AccessibilityService() {
         genieSlotKayitKartiGoster(i)
     }
 
+    private var gKayitTv: TextView? = null
+    private var gKayitOverlay: View? = null
+
     /** Kayıt sürerken canlı koordinatı gösteren, elle BİTİR/YENİDEN BAŞLAT/İPTAL butonlu kart.
      *  Koordinat okunamıyorsa (OCR başarısız) burada anında görülür; standart "durunca otomatik biter"
-     *  beklemeye gerek yok, kullanıcı slota vardığında doğrudan bitirebilir. */
+     *  beklemeye gerek yok, kullanıcı slota vardığında doğrudan bitirebilir.
+     *  ÖNEMLİ: kart her tik'te yeniden OLUŞTURULMAZ (önceki sürüm bunu yapıyordu, ekran sürekli
+     *  "gidip geliyor" gibi görünüyordu) — sadece içindeki yazı güncellenir. */
     private fun genieSlotKayitKartiGoster(i: Int) {
+        kartKapat()
+        gKayitOverlay?.let { safeRemove(it) }
+        gKayitTv = null
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(0xF20E0E0E.toInt())
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+        }
+        box.addView(TextView(this).apply {
+            text = "🔴 Slot ${i + 1} rotası kaydediliyor"
+            setTextColor(0xFFE0B04A.toInt())
+            textSize = 14f
+        })
+        val tv = TextView(this).apply {
+            text = "Karakteri Town'dan slot ${i + 1}'e yürüt."
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(0, dp(6), 0, dp(10))
+        }
+        box.addView(tv)
+        val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        satir.addView(btn("🔄 Yeniden başlat") { genieSlotKayitBasla(i) }.apply { background = rounded(0xFF3A4350.toInt()) })
+        satir.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        satir.addView(btn("✅ Vardım, bitir") { genieSlotKayitKapat(); rotaKayitBitir() }.apply { background = rounded(0xFF2E9E5B.toInt()) })
+        satir.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        satir.addView(btn("✖ İptal") { genieSlotKayitKapat(); rotaKayit = false }.apply { background = rounded(0xCC8B0000.toInt()) })
+        box.addView(satir, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        try {
+            wm.addView(box, lp(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
+            gKayitOverlay = box
+            gKayitTv = tv
+        } catch (e: Exception) {
+            gKayitOverlay = null
+        }
         val r = object : Runnable {
             override fun run() {
-                if (!rotaKayit || kayitHedef != 2 + i) return
+                val t = gKayitTv
+                if (!rotaKayit || kayitHedef != 2 + i || t == null) return
                 val taze = konumX >= 0 && SystemClock.uptimeMillis() - konumAt < 2500L
                 val konumTxt = if (taze) "📍 Okunan koordinat: $konumX,$konumY" else "⚠ Koordinat okunamıyor (önce ✏ Koordinat alanını çiz!)"
-                kartGoster("🔴 Slot ${i + 1} rotası kaydediliyor (${genieSlotIz[i].size.coerceAtLeast(rotaYeni.size)} nokta)",
-                    "Karakteri Town'dan slot ${i + 1}'e yürüt.\n\n$konumTxt\n\nSlota vardığında aşağıdan bitir.", listOf(
-                    "🔄 Yeniden başlat" to { kartKapat(); genieSlotKayitBasla(i) },
-                    "✅ Vardım, bitir" to { kartKapat(); rotaKayitBitir() },
-                    "✖ İptal" to { kartKapat(); rotaKayit = false }
-                ))
+                t.text = "Karakteri Town'dan slot ${i + 1}'e yürüt.\n\n$konumTxt\n\n${rotaYeni.size} nokta kaydedildi. Slota vardığında yukarıdan bitir."
                 ui.postDelayed(this, 800)
             }
         }
         ui.post(r)
+    }
+
+    private fun genieSlotKayitKapat() {
+        gKayitOverlay?.let { safeRemove(it) }
+        gKayitOverlay = null
+        gKayitTv = null
     }
 
     private fun genieSlotMenu() {
