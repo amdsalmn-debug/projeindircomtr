@@ -3458,8 +3458,11 @@ class MacroService : AccessibilityService() {
         val root = editor ?: return
         root.removeAllViews()
         val cf = Config.load(this)
-        val size = dp(44)
         cf.points.forEachIndexed { i, p ->
+            // Play/Respawn: KO'nun sag ust kosesindeki Play/Stop/Auto Attack kumesi cok kucuk ve siki;
+            // standart 44dp halka orayi tumuyle kaplayip komsu tuslari da ortuyordu ("kocaman duruyo"
+            // sikayeti). Bu iki tur icin kucuk halka kullanilir, diger tuslar etkilenmez.
+            val size = if (p.type == "genieOyna" || p.type == "genieRespawn") dp(24) else dp(44)
             val m = TextView(this).apply {
                 text = etiket(p)
                 setTextColor(Color.WHITE)
@@ -7326,6 +7329,35 @@ class MacroService : AccessibilityService() {
             genieSlotKayitKartiGoster(kayitHedef - 2)
             return
         }
+        val tamam = koordVar && oynaVar && respawnVar && olumVar && hazirSay > 0
+        if (tamam && cfg.genieSlotAcik) {
+            // Kurulum tamam ve mod açık: her açılışta 14 maddelik kontrol listesini yeniden
+            // göstermek yerine kısa bir özet — kalabalık/kafa karıştırıcı menü şikayetine karşı.
+            showMenu("🧞 KO Genie Slot — HAZIR\nMod: AÇIK  •  $hazirSay/$GENIE_SLOT_SAYISI slot kayıtlı\n\n▶ BAŞLAT'a basıp farm'a başlayabilirsin.", listOf(
+                "⚙ Slotları / tuşları düzenle" to { genieSlotDuzenle() },
+                "⏹ Genie Slot modunu kapat" to {
+                    val cf = Config.load(this); cf.genieSlotAcik = false; cf.save(this); cfg = cf
+                    ui.postDelayed({ genieSlotMenu() }, 200)
+                },
+                "⬅ Menü" to { showMainMenu() }
+            ))
+            return
+        }
+        genieSlotDuzenle()
+    }
+
+    private fun genieSlotDuzenle() {
+        for (i in 0 until GENIE_SLOT_SAYISI) if (genieSlotIz[i].isEmpty()) genieSlotYukle(i)
+        val hazirSay = (0 until GENIE_SLOT_SAYISI).count { genieSlotIz[it].size >= 2 }
+        val cizili = cizimOku()
+        val koordVar = cizili.containsKey("koord")
+        val olumVar = cizili.containsKey("olum")
+        val oynaVar = cfg.points.any { it.type == "genieOyna" }
+        val respawnVar = cfg.points.any { it.type == "genieRespawn" }
+        if (rotaKayit && kayitHedef >= 2) {
+            genieSlotKayitKartiGoster(kayitHedef - 2)
+            return
+        }
         val baslik = "🧞 KO Genie Slot kurulumu\n" +
             (if (koordVar) "✅ 1) Koordinat alanı çizili\n" else "⬜ 1) Koordinat alanını çiz — ZORUNLU, hiçbir şey bundan önce çalışmaz\n") +
             (if (oynaVar && respawnVar) "✅ 2) Play + Respawn tuşları kayıtlı\n" else "⬜ 2) Play ve Respawn tuşlarını kaydet\n") +
@@ -7359,6 +7391,10 @@ class MacroService : AccessibilityService() {
         showMenu(baslik, maddeler)
     }
 
+    /** Panelin kucuk durum yazisini gunceller: kullanici botun NE YAPTIGINI her an gorsun,
+     *  TestLog sadece raporda gorunur ama bu panelde canli gorunur. */
+    private fun gDurum(t: String) = ui.post { statusTv?.text = t }
+
     private fun genieSlotBaslat() {
         if (gSlotCalisiyor) return
         if (!ScreenSampler.running) {
@@ -7374,6 +7410,7 @@ class MacroService : AccessibilityService() {
         }
         gSlotCalisiyor = true
         konumBaslat()
+        gDurum("🧞 Genie Slot: başlıyor...")
         TestLog.olay("GSLOT_BASLADI", "slot taraması başlıyor", "")
         rh.postDelayed({ genieSlotDeneSlot(0) }, 600)
     }
@@ -7401,17 +7438,21 @@ class MacroService : AccessibilityService() {
             gSlotKonumBekleSay++
             // Rapor bos kalmasin: koordinat hic okunmuyorsa (cizim yapilmamis/yanlis) bunu gorelim
             if (gSlotKonumBekleSay % 10 == 1) TestLog.olay("GSLOT_KONUM_BEKLENIYOR", "koordinat okunamadığı için slota yürüyüş başlamadı", "deneme=$gSlotKonumBekleSay")
+            gDurum("⚠ Koordinat okunamıyor, bekleniyor...")
             rh.postDelayed({ genieSlotDeneSlot(i) }, 500); return
         }
         gSlotKonumBekleSay = 0
+        gDurum("🧞 Slot ${i + 1}'e yürünüyor...")
         TestLog.olay("GSLOT_YURUYOR", "slot ${i + 1}'e yürünüyor", "nokta=${yol.size}")
         yuruBaslat(ArrayList(yol), 6.0, 60_000L, planli = true) { ok, neden ->
             rh.post {
                 if (!gSlotCalisiyor) return@post
                 if (!ok) {
                     TestLog.olay("GSLOT_YOL_HATA", "slot ${i + 1}: $neden", "")
+                    gDurum("⚠ Slot ${i + 1}'e yürüme hatası: $neden")
                     genieSlotDeneSlot(i + 1)
                 } else {
+                    gDurum("🧞 Slot ${i + 1}: doluluk kontrol ediliyor...")
                     rh.postDelayed({ genieSlotDolulukKontrol(i) }, 500)
                 }
             }
@@ -7422,10 +7463,12 @@ class MacroService : AccessibilityService() {
         if (!gSlotCalisiyor) return
         if (genieSlotDoluMu(i)) {
             TestLog.olay("GSLOT_DOLU", "slot ${i + 1} dolu, atlanıyor", "")
+            gDurum("🧞 Slot ${i + 1} dolu, sıradaki deneniyor...")
             genieSlotDeneSlot(i + 1)
             return
         }
         TestLog.olay("GSLOT_BOS", "slot ${i + 1} boş, Play'e basılıyor", "")
+        gDurum("🧞 Slot ${i + 1} boş, Play'e basılıyor...")
         genieSlotOyna()
     }
 
@@ -7441,6 +7484,7 @@ class MacroService : AccessibilityService() {
         tap(p.x.toFloat(), p.y.toFloat(), cfg.radius.toFloat()) {
             if (!gSlotCalisiyor) return@tap
             TestLog.olay("GSLOT_PLAY", "Play'e basıldı, izleme başlıyor", "slot=${gSlotIdx + 1}")
+            gDurum("🧞 Slot ${gSlotIdx + 1}: Genie çalışıyor, ölüm izleniyor")
             rh.postDelayed({ genieSlotOlumKontrol() }, 1500)
         }
     }
@@ -7480,6 +7524,7 @@ class MacroService : AccessibilityService() {
         tap(p.x.toFloat(), p.y.toFloat(), cfg.radius.toFloat()) {
             if (!gSlotCalisiyor) return@tap
             TestLog.olay("GSLOT_RESPAWN", "Respawn'a basıldı, Town dönüşü bekleniyor", "")
+            gDurum("💀 Öldü, Respawn basıldı, Town'a dönülüyor...")
             rh.postDelayed({ genieSlotTownBekle(0) }, 3000)
         }
     }
@@ -7488,7 +7533,7 @@ class MacroService : AccessibilityService() {
         if (!gSlotCalisiyor) return
         // Town'a otomatik donusun kesin olarak algilanmasi icin ayri bir isaret yok; sabit bir sure
         // bekleyip 1. slottan yeniden denenir (ilk kullanicinin test geri bildirimiyle ayarlanacak).
-        if (n >= 6) { genieSlotDeneSlot(0); return }
+        if (n >= 6) { gDurum("🧞 Genie Slot: 1. slottan yeniden deneniyor"); genieSlotDeneSlot(0); return }
         rh.postDelayed({ genieSlotTownBekle(n + 1) }, 1500)
     }
 
